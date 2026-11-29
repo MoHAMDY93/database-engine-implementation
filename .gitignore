@@ -15,8 +15,6 @@ cmake-build-*/
 
 # VS Code
 .vscode/*
-!.vscode/tasks.json
-!.vscode/c_cpp_properties.json
 
 # Temporary files
 *.tmp
