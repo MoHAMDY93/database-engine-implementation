@@ -3,6 +3,8 @@
 #include <iostream>
 #include <cstring>
 #include <cassert>
+#include <cstdint>
+
 using namespace std;
 
 /*
@@ -56,4 +58,8 @@ public:
 
     void print_field();
 
+    void serialize_field(uint8_t* buffer);
+    void deserialize_field(uint8_t* buffer);
+
+    int get_serialized_size() const;
 };

@@ -1,6 +1,8 @@
 #pragma once
 #include "field.h"
 #include <vector>
+#include <cstdint>
+#include <array>
 
 class Tuple {
     // tuple is simply a vector of fields
@@ -22,4 +24,6 @@ public:
 
     void mark_as_deleted();
 
+    void serialize_tuple(uint8_t* buffer);
+    void deserialize_tuple(uint8_t* buffer);
 };
