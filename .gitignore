@@ -19,3 +19,6 @@ cmake-build-*/
 # Temporary files
 *.tmp
 *.log
+
+# binary files
+*.bin

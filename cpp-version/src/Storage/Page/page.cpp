@@ -15,6 +15,10 @@ uint32_t Page::get_page_id() {
     return get_header()->page_id;
 }
 
+array<uint8_t, PAGE_SIZE> Page::get_data() {
+    return data;
+}
+
 uint16_t Page::insert_tuple(Tuple tuple) {
     
     // check if there is enough space for the tuple in this page
@@ -152,58 +156,58 @@ uint16_t Page::update_tuple(uint16_t slot_num, Tuple new_tuple) {
     return slot_num;
 }
 
-int main() {
-    Page page(5);
-    assert(page.get_page_id() == 5);
-    cout << "page id: " << page.get_page_id() << '\n';
+// int main() {
+//     Page page(5);
+//     assert(page.get_page_id() == 5);
+//     cout << "page id: " << page.get_page_id() << '\n';
 
-    // Insert an original tuple.
-    vector<Field> original_fields{
-        Field(FieldType::TYPE_INT, 10),
-        Field(FieldType::TYPE_DOUBLE, 12.6)
-    };
-    Tuple original(original_fields);
+//     // Insert an original tuple.
+//     vector<Field> original_fields{
+//         Field(FieldType::TYPE_INT, 10),
+//         Field(FieldType::TYPE_DOUBLE, 12.6)
+//     };
+//     Tuple original(original_fields);
 
-    uint16_t slot_0 = page.insert_tuple(original);
-    cout << "inserted at slot: " << slot_0 << '\n';
+//     uint16_t slot_0 = page.insert_tuple(original);
+//     cout << "inserted at slot: " << slot_0 << '\n';
 
-    cout << "\nBefore update:\n";
-    Tuple current({});
-    page.get_tuple(slot_0, current);
-    current.print_tuple();
+//     cout << "\nBefore update:\n";
+//     Tuple current({});
+//     page.get_tuple(slot_0, current);
+//     current.print_tuple();
 
-    // Update with a smaller tuple. It should remain at slot 0.
-    vector<Field> smaller_fields{Field(FieldType::TYPE_INT, 25)};
-    Tuple smaller(smaller_fields);
+//     // Update with a smaller tuple. It should remain at slot 0.
+//     vector<Field> smaller_fields{Field(FieldType::TYPE_INT, 25)};
+//     Tuple smaller(smaller_fields);
 
-    uint16_t smaller_slot = page.update_tuple(slot_0, smaller);
-    cout << "\nSmaller update slot: " << smaller_slot << '\n';
+//     uint16_t smaller_slot = page.update_tuple(slot_0, smaller);
+//     cout << "\nSmaller update slot: " << smaller_slot << '\n';
 
-    current = Tuple({});
-    page.get_tuple(smaller_slot, current);
-    current.print_tuple();
+//     current = Tuple({});
+//     page.get_tuple(smaller_slot, current);
+//     current.print_tuple();
 
-    // Update with a larger tuple. It should be inserted at a new slot
-    // and the old slot should be marked deleted.
-    vector<Field> larger_fields{
-        Field(FieldType::TYPE_INT, 99),
-        Field(FieldType::TYPE_DOUBLE, 42.75),
-        Field(FieldType::TYPE_BOOL, true)
-    };
-    Tuple larger(larger_fields);
+//     // Update with a larger tuple. It should be inserted at a new slot
+//     // and the old slot should be marked deleted.
+//     vector<Field> larger_fields{
+//         Field(FieldType::TYPE_INT, 99),
+//         Field(FieldType::TYPE_DOUBLE, 42.75),
+//         Field(FieldType::TYPE_BOOL, true)
+//     };
+//     Tuple larger(larger_fields);
 
-    uint16_t larger_slot = page.update_tuple(smaller_slot, larger);
-    cout << "\nLarger update new slot: " << larger_slot << '\n';
+//     uint16_t larger_slot = page.update_tuple(smaller_slot, larger);
+//     cout << "\nLarger update new slot: " << larger_slot << '\n';
 
-    current = Tuple({});
-    page.get_tuple(larger_slot, current);
-    cout << "New tuple:\n";
-    current.print_tuple();
+//     current = Tuple({});
+//     page.get_tuple(larger_slot, current);
+//     cout << "New tuple:\n";
+//     current.print_tuple();
 
-    cout << "Old tuple after larger update:\n";
-    current = Tuple({});
-    page.get_tuple(smaller_slot, current);
+//     cout << "Old tuple after larger update:\n";
+//     current = Tuple({});
+//     page.get_tuple(smaller_slot, current);
 
-    cout << "\nDone\n";
-    return 0;
-}
+//     cout << "\nDone\n";
+//     return 0;
+// }
