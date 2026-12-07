@@ -37,6 +37,7 @@ public:
     
     // getter;
     uint32_t get_page_id();
+    array<uint8_t, PAGE_SIZE> get_data();
 
     // CRUD operations
     uint16_t insert_tuple(Tuple tuple);
