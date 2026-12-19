@@ -1,7 +1,7 @@
 #include "Storage/Page/page.h"
 #include <new>
 
-Page::Page(uint32_t page_id) {
+Page::Page(PageId page_id) {
     // clear the page
     memset(data.data(), 0, PAGE_SIZE);
 
@@ -11,11 +11,11 @@ Page::Page(uint32_t page_id) {
     }; 
 }
 
-uint32_t Page::get_page_id() {
+PageId Page::get_page_id() {
     return get_header()->page_id;
 }
 
-array<uint8_t, PAGE_SIZE> Page::get_data() {
+PageData Page::get_data() {
     return data;
 }
 
