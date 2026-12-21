@@ -1,6 +1,6 @@
-#include "Buffer/BufferPoolManager.h"
-#include "Buffer/LRUReplacer.h"
-#include "Storage/Page/page.h"
+#include "database_engine/buffer/buffer_pool_manager.h"
+#include "database_engine/buffer/lru_replacer.h"
+#include "database_engine/storage/page/page.h"
 #include <cstddef>
 #include <cstdint>
 #include <iostream>

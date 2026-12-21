@@ -5,9 +5,9 @@
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
-#include "constants.h"
-#include "Buffer/LRUReplacer.h"
-#include "Storage/Disk/disk_manager.h"
+#include "database_engine/constants.h"
+#include "database_engine/buffer/lru_replacer.h"
+#include "database_engine/storage/disk/disk_manager.h"
 
 class BufferPoolManager {
 public:
