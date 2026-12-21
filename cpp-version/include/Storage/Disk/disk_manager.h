@@ -8,17 +8,17 @@
 class DiskManager {
 private:
     string filename;
-    unordered_map<uint32_t, uint64_t> page_dir;
-    vector<uint64_t> deleted_pages;
+    unordered_map<PageId, PageOffset> page_dir;
+    vector<PageOffset> deleted_pages;
     fstream db_file;
     uint64_t capacity{100};
 
     // private helpers
-    uint64_t allocate_page();
+    PageOffset allocate_page();
     void resize_file();
     uint64_t get_num_pages() const;
-    void write_page_to_file(uint64_t offset, const array<uint8_t, PAGE_SIZE>& data);
-    void read_page_from_file(uint64_t offset, array<uint8_t, PAGE_SIZE>& data);
+    void write_page_to_file(PageOffset offset, const PageData& data);
+    void read_page_from_file(PageOffset offset, PageData& data);
 
 public:
     DiskManager(const string& filename);
@@ -28,15 +28,16 @@ public:
     void load_dm();
 
     // CRUD
+    PageId create_page();
     void write_page(
-        uint32_t page_id,
-        const array<uint8_t, PAGE_SIZE>& data
+        PageId page_id,
+        const PageData& data
     );
-    void read_page(
-        uint32_t page_id,
-        array<uint8_t, PAGE_SIZE>& data
+    bool read_page(
+        PageId page_id,
+        PageData& data
     );
-    void delete_page(uint32_t page_id);
+    void delete_page(PageId page_id);
 
     // testing
     void print_metadata() const;

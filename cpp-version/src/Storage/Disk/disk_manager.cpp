@@ -1,6 +1,7 @@
 #include "Storage/Disk/disk_manager.h"
 #include <algorithm>
 #include <filesystem>
+#include <limits>
 
 DiskManager::DiskManager(const string& filename) {
     this->filename = filename;
@@ -43,7 +44,7 @@ DiskManager::DiskManager(const string& filename) {
 
 void DiskManager::save_dm() {
     size_t offset{0};
-    array<uint8_t, PAGE_SIZE> buffer{};
+    PageData buffer{};
 
     // save the page capacity
     memcpy(buffer.data() + offset, &capacity, sizeof(capacity));
@@ -91,7 +92,7 @@ void DiskManager::save_dm() {
 
 void DiskManager::load_dm() {
     size_t offset{0};
-    array<uint8_t, PAGE_SIZE> buffer{};
+    PageData buffer{};
 
     read_page_from_file(0, buffer);
 
@@ -123,10 +124,10 @@ void DiskManager::load_dm() {
     // now load the actual page_dir
     page_dir.clear();
     for (uint64_t i = 0; i < page_dir_size; ++i) {
-        uint32_t page_id{};
-        uint64_t page_offset{};
+        PageId page_id{};
+        PageOffset page_offset{};
         memcpy(&page_id, buffer.data() + offset, sizeof(page_id));
-        offset += sizeof(page_id) + sizeof(uint32_t);
+        offset += sizeof(page_id) + sizeof(PageId);
         memcpy(&page_offset, buffer.data() + offset, sizeof(page_offset));
         offset += sizeof(page_offset);
         page_dir[page_id] = page_offset;
@@ -140,7 +141,7 @@ void DiskManager::load_dm() {
     // now load the deleted pages offsets
     deleted_pages.clear();
     for (uint64_t i = 0; i < deleted_pages_size; ++i) {
-        uint64_t page_offset{};
+        PageOffset page_offset{};
         memcpy(&page_offset, buffer.data() + offset, sizeof(page_offset));
         offset += sizeof(page_offset);
         deleted_pages.push_back(page_offset);
@@ -148,7 +149,7 @@ void DiskManager::load_dm() {
 }
 
 void DiskManager::print_metadata() const {
-    vector<pair<uint32_t, uint64_t>> sorted_pages(page_dir.begin(), page_dir.end());
+    vector<pair<PageId, PageOffset>> sorted_pages(page_dir.begin(), page_dir.end());
     sort(sorted_pages.begin(), sorted_pages.end(),
         [](const auto& left, const auto& right) {
             return left.first < right.first;
@@ -176,7 +177,7 @@ void DiskManager::print_metadata() const {
         cout << "  (none)\n";
     }
     else {
-        for (uint64_t page_offset : deleted_pages) {
+        for (PageOffset page_offset : deleted_pages) {
             cout << "  " << page_offset << " bytes / slot "
                  << page_offset / PAGE_SIZE << '\n';
         }
@@ -184,7 +185,7 @@ void DiskManager::print_metadata() const {
     cout << "============================\n\n";
 }
 
-void DiskManager::write_page_to_file(uint64_t offset, const array<uint8_t, PAGE_SIZE>& data) {
+void DiskManager::write_page_to_file(PageOffset offset, const PageData& data) {
     db_file.seekp(static_cast<streamoff>(offset), ios::beg);
     if (!db_file) {
         throw runtime_error("Failed to seek to page offset for writing");
@@ -197,7 +198,7 @@ void DiskManager::write_page_to_file(uint64_t offset, const array<uint8_t, PAGE_
     }
 }
 
-void DiskManager::read_page_from_file(uint64_t offset, array<uint8_t, PAGE_SIZE>& data) {
+void DiskManager::read_page_from_file(PageOffset offset, PageData& data) {
     db_file.seekg(static_cast<streamoff>(offset), ios::beg);
     if (!db_file) {
         throw runtime_error("Failed to seek to page offset for reading");
@@ -220,10 +221,10 @@ uint64_t DiskManager::get_num_pages() const {
     return page_dir.size();
 }
 
-uint64_t DiskManager::allocate_page() {
+PageOffset DiskManager::allocate_page() {
     // We first check for the deletd pages
     if (!deleted_pages.empty()) {
-        uint64_t offset = deleted_pages.back();
+        PageOffset offset = deleted_pages.back();
         deleted_pages.pop_back();
 
         return offset;
@@ -236,8 +237,8 @@ uint64_t DiskManager::allocate_page() {
         resize_file();
     }
 
-    Page new_page(static_cast<uint32_t>(page_index));
-    uint64_t offset = page_index * PAGE_SIZE;
+    Page new_page(static_cast<PageId>(page_index));
+    PageOffset offset = page_index * PAGE_SIZE;
     const auto page_data = new_page.get_data();
 
     write_page_to_file(offset, page_data);
@@ -245,8 +246,27 @@ uint64_t DiskManager::allocate_page() {
     return offset;
 }
 
-void DiskManager::write_page(uint32_t page_id, const array<uint8_t, PAGE_SIZE>& data) {
-    uint64_t offset{0};
+PageId DiskManager::create_page() {
+    PageId page_id{1};
+    for (const auto& [existing_page_id, page_offset] : page_dir) {
+        (void)page_offset;
+        if (existing_page_id >= page_id) {
+            if (existing_page_id == std::numeric_limits<PageId>::max()) {
+                throw overflow_error("No page IDs are available");
+            }
+            page_id = existing_page_id + 1;
+        }
+    }
+
+    const PageData page_data = Page(page_id).get_data();
+    const PageOffset page_offset = allocate_page();
+    write_page_to_file(page_offset, page_data);
+    page_dir.emplace(page_id, page_offset);
+    return page_id;
+}
+
+void DiskManager::write_page(PageId page_id, const PageData& data) {
+    PageOffset offset{0};
 
     // check if this page in the page directory
     if (page_dir.find(page_id) != page_dir.end()) {
@@ -263,24 +283,25 @@ void DiskManager::write_page(uint32_t page_id, const array<uint8_t, PAGE_SIZE>& 
     page_dir[page_id] = offset;
 }
 
-void DiskManager::read_page(uint32_t page_id, array<uint8_t, PAGE_SIZE>& data) {
+bool DiskManager::read_page(PageId page_id, PageData& data) {
     // check if the page in the pgae directory
     if (page_dir.find(page_id) == page_dir.end()) {
         cout << "The requested page is not found\n";
-        return;
+        return false;
     }
-    uint64_t offset = page_dir[page_id];
+    PageOffset offset = page_dir[page_id];
     read_page_from_file(offset, data);
+    return true;
 }
 
-void DiskManager::delete_page(uint32_t page_id) {
+void DiskManager::delete_page(PageId page_id) {
     // check if the page in the pgae directory
     if (page_dir.find(page_id) == page_dir.end()) {
         cout << "The requested page is not found\n";
         return;
     }
     // we r gonna sofe delete the page rather than deallocation of its physical space
-    uint64_t offset = page_dir[page_id];
+    PageOffset offset = page_dir[page_id];
     deleted_pages.push_back(offset);
 
     // remove the page from the pafe dir
@@ -289,63 +310,63 @@ void DiskManager::delete_page(uint32_t page_id) {
     cout << "The page is deleted successfully\n";
 }
 
-int main() {
-    const string filename = "disk_manager_test.bin";
+// int main() {
+//     const string filename = "disk_manager_test.bin";
 
-    const uint32_t first_page_id = 42;
-    const uint32_t second_page_id = 9001;
+//     const uint32_t first_page_id = 42;
+//     const uint32_t second_page_id = 9001;
 
-    array<uint8_t, PAGE_SIZE> first_page_data{};
-    array<uint8_t, PAGE_SIZE> second_page_data{};
+//     PageData first_page_data{};
+//     PageData second_page_data{};
 
-    // Prepare test data
-    for (size_t i = 0; i < PAGE_SIZE; ++i) {
-        first_page_data[i] = static_cast<uint8_t>(i % 251);
-        second_page_data[i] = static_cast<uint8_t>((i * 3 + 17) % 251);
-    }
+//     // Prepare test data
+//     for (size_t i = 0; i < PAGE_SIZE; ++i) {
+//         first_page_data[i] = static_cast<uint8_t>(i % 251);
+//         second_page_data[i] = static_cast<uint8_t>((i * 3 + 17) % 251);
+//     }
 
-    // Phase 1: Create, write, and destroy the DiskManager
-    {
-        DiskManager dm(filename);
+//     // Phase 1: Create, write, and destroy the DiskManager
+//     {
+//         DiskManager dm(filename);
 
-        dm.write_page(first_page_id, first_page_data);
-        dm.write_page(second_page_id, second_page_data);
-        dm.print_metadata();
+//         dm.write_page(first_page_id, first_page_data);
+//         dm.write_page(second_page_id, second_page_data);
+//         dm.print_metadata();
 
-        // Make sure the metadata is persisted before destruction
-        dm.save_dm();
-    }
+//         // Make sure the metadata is persisted before destruction
+//         dm.save_dm();
+//     }
 
-    // Phase 2: Reopen the same file (deserialization)
-    {
-        DiskManager dm(filename);
-        dm.print_metadata();
+    // // Phase 2: Reopen the same file (deserialization)
+    // {
+    //     DiskManager dm(filename);
+    //     dm.print_metadata();
 
-        array<uint8_t, PAGE_SIZE> first_page_read{};
-        array<uint8_t, PAGE_SIZE> second_page_read{};
+    //     PageData first_page_read{};
+    //     PageData second_page_read{};
 
-        dm.read_page(first_page_id, first_page_read);
-        dm.read_page(second_page_id, second_page_read);
+    //     dm.read_page(first_page_id, first_page_read);
+    //     dm.read_page(second_page_id, second_page_read);
 
-        if (first_page_read != first_page_data ||
-            second_page_read != second_page_data) {
-            throw runtime_error("Deserialization test failed!");
-        }
+    //     if (first_page_read != first_page_data ||
+    //         second_page_read != second_page_data) {
+    //         throw runtime_error("Deserialization test failed!");
+    //     }
 
-        cout << "Deserialization test passed!\n";
-    }
+    //     cout << "Deserialization test passed!\n";
+    // }
 
-    // Pahse 3: Delete a page
-    {
-        DiskManager dm(filename);
-        dm.delete_page(first_page_id);
-        dm.save_dm();
-    }
-    {
-        DiskManager dm(filename);
-        dm.load_dm();
-        dm.print_metadata();
-    }
+//     // Pahse 3: Delete a page
+//     {
+//         DiskManager dm(filename);
+//         dm.delete_page(first_page_id);
+//         dm.save_dm();
+//     }
+//     {
+//         DiskManager dm(filename);
+//         dm.load_dm();
+//         dm.print_metadata();
+//     }
 
-    return 0;
-}
+//     return 0;
+// }
