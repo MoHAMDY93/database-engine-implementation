@@ -1,8 +1,66 @@
 #include "database_engine/storage/disk/disk_manager.h"
 #include "database_engine/storage/page/page.h"
 #include <algorithm>
+#include <cstring>
 #include <filesystem>
 #include <limits>
+#include <type_traits>
+
+namespace {
+constexpr uint64_t METADATA_FORMAT_V2 = 0x324154454D4244ULL;
+
+template <typename T>
+void append_value(vector<uint8_t>& buffer, const T& value) {
+    static_assert(is_trivially_copyable_v<T>);
+    if (sizeof(T) > buffer.max_size() - buffer.size()) {
+        throw length_error("Metadata is too large to serialize");
+    }
+
+    const size_t offset = buffer.size();
+    buffer.resize(offset + sizeof(T));
+    memcpy(buffer.data() + offset, &value, sizeof(T));
+}
+
+template <typename T>
+void append_page_value(PageData& buffer, size_t& offset, const T& value) {
+    static_assert(is_trivially_copyable_v<T>);
+    if (offset > buffer.size() || sizeof(T) > buffer.size() - offset) {
+        throw length_error("Metadata header exceeds metadata page size");
+    }
+
+    memcpy(buffer.data() + offset, &value, sizeof(T));
+    offset += sizeof(T);
+}
+
+void append_page_bytes(
+    PageData& buffer,
+    size_t& offset,
+    const void* data,
+    size_t size
+) {
+    if (offset > buffer.size() || size > buffer.size() - offset) {
+        throw length_error("Metadata header exceeds metadata page size");
+    }
+
+    if (size > 0) {
+        memcpy(buffer.data() + offset, data, size);
+    }
+    offset += size;
+}
+
+template <typename T>
+T read_value(const uint8_t* buffer, size_t buffer_size, size_t& offset) {
+    static_assert(is_trivially_copyable_v<T>);
+    if (offset > buffer_size || sizeof(T) > buffer_size - offset) {
+        throw runtime_error("Invalid metadata: truncated data");
+    }
+
+    T value{};
+    memcpy(&value, buffer + offset, sizeof(T));
+    offset += sizeof(T);
+    return value;
+}
+}
 
 DiskManager::DiskManager(const string& filename) {
     this->filename = filename;
@@ -44,51 +102,63 @@ DiskManager::DiskManager(const string& filename) {
 }
 
 void DiskManager::save_dm() {
-    size_t offset{0};
-    PageData buffer{};
+    vector<uint8_t> metadata;
+    const uint64_t page_dir_size = page_dir.size();
+    append_value(metadata, page_dir_size);
 
-    // save the page capacity
-    memcpy(buffer.data() + offset, &capacity, sizeof(capacity));
-    offset += sizeof(capacity);
-
-    // save the file name size
-    uint64_t filename_size = filename.size();
-    memcpy(buffer.data() + offset, &filename_size, sizeof(filename_size));
-    offset += sizeof(filename_size);
-
-    // save the file name itself
-    const size_t filename_bytes = static_cast<size_t>(filename_size);
-    memcpy(buffer.data() + offset, filename.c_str(), filename_bytes);
-    offset += filename_bytes;
-
-    // save the page_dir size
-    uint64_t page_dir_size = page_dir.size();
-    memcpy(buffer.data() + offset, &page_dir_size, sizeof(page_dir_size));
-    offset += sizeof(page_dir_size);
-
-    // now save the actual page_dir
-    for (auto& [page_id, page_offset] : page_dir) {
+    for (const auto& [page_id, page_offset] : page_dir) {
         const uint32_t reserved{0};
-        memcpy(buffer.data() + offset, &page_id, sizeof(page_id));
-        offset += sizeof(page_id);
-        memcpy(buffer.data() + offset, &reserved, sizeof(reserved));
-        offset += sizeof(reserved);
-        memcpy(buffer.data() + offset, &page_offset, sizeof(page_offset));
-        offset += sizeof(page_offset);
+        append_value(metadata, page_id);
+        append_value(metadata, reserved);
+        append_value(metadata, page_offset);
     }
 
-    // save the deleted pages size
-    uint64_t deleted_pages_size = deleted_pages.size();
-    memcpy(buffer.data() + offset, &deleted_pages_size, sizeof(deleted_pages_size));
-    offset += sizeof(deleted_pages_size);
-
-    // now save the deleted pages offsets
-    for (auto& page_offset : deleted_pages) {
-        memcpy(buffer.data() + offset, &page_offset, sizeof(page_offset));
-        offset += sizeof(page_offset);
+    const uint64_t deleted_pages_size = deleted_pages.size();
+    append_value(metadata, deleted_pages_size);
+    for (const PageOffset page_offset : deleted_pages) {
+        append_value(metadata, page_offset);
     }
 
-    write_page_to_file(0, buffer);
+    if (capacity > numeric_limits<uint64_t>::max() / PAGE_SIZE) {
+        throw overflow_error("Database capacity exceeds supported file size");
+    }
+    const uint64_t metadata_offset = capacity * PAGE_SIZE;
+    if (metadata.size() > numeric_limits<uint64_t>::max() - metadata_offset) {
+        throw length_error("Metadata is too large to serialize");
+    }
+    if (metadata_offset > static_cast<uint64_t>(numeric_limits<streamoff>::max()) ||
+        metadata.size() > static_cast<size_t>(numeric_limits<streamsize>::max())) {
+        throw length_error("Metadata exceeds supported file size");
+    }
+
+    const uint64_t filename_size = filename.size();
+    PageData header{};
+    size_t header_offset{0};
+    append_page_value(header, header_offset, capacity);
+    append_page_value(header, header_offset, filename_size);
+    append_page_bytes(header, header_offset, filename.data(), filename.size());
+    const uint64_t metadata_format = METADATA_FORMAT_V2;
+    const uint64_t metadata_size = metadata.size();
+    append_page_value(header, header_offset, metadata_format);
+    append_page_value(header, header_offset, metadata_size);
+
+    filesystem::resize_file(filename, metadata_offset + metadata.size());
+    db_file.clear();
+    db_file.seekp(static_cast<streamoff>(metadata_offset), ios::beg);
+    if (!db_file) {
+        throw runtime_error("Failed to seek to metadata payload for writing");
+    }
+
+    db_file.write(
+        reinterpret_cast<const char*>(metadata.data()),
+        static_cast<streamsize>(metadata.size())
+    );
+    db_file.flush();
+    if (!db_file) {
+        throw runtime_error("Failed to write metadata payload");
+    }
+
+    write_page_to_file(0, header);
 }
 
 void DiskManager::load_dm() {
@@ -97,17 +167,14 @@ void DiskManager::load_dm() {
 
     read_page_from_file(0, buffer);
 
-    // load the page capacity
-    memcpy(&capacity, buffer.data() + offset, sizeof(capacity));
-    offset += sizeof(capacity);
+    capacity = read_value<uint64_t>(buffer.data(), buffer.size(), offset);
+    if (capacity == 0 || capacity > numeric_limits<uint64_t>::max() / PAGE_SIZE) {
+        throw runtime_error("Invalid metadata: database capacity is out of range");
+    }
 
-    // load the file name size
-    uint64_t filename_size{};
-    memcpy(&filename_size, buffer.data() + offset, sizeof(filename_size));
-    offset += sizeof(filename_size);
-
-    // load the file name itself
-    if (filename_size > PAGE_SIZE - offset) {
+    const uint64_t filename_size =
+        read_value<uint64_t>(buffer.data(), buffer.size(), offset);
+    if (filename_size > buffer.size() - offset) {
         throw runtime_error("Invalid metadata: filename size exceeds metadata page");
     }
     const size_t filename_bytes = static_cast<size_t>(filename_size);
@@ -117,36 +184,101 @@ void DiskManager::load_dm() {
     }
     offset += filename_bytes;
 
-    // load the page_dir size
-    uint64_t page_dir_size{};
-    memcpy(&page_dir_size, buffer.data() + offset, sizeof(page_dir_size));
-    offset += sizeof(page_dir_size);
-
-    // now load the actual page_dir
     page_dir.clear();
-    for (uint64_t i = 0; i < page_dir_size; ++i) {
-        PageId page_id{};
-        PageOffset page_offset{};
-        memcpy(&page_id, buffer.data() + offset, sizeof(page_id));
-        offset += sizeof(page_id) + sizeof(PageId);
-        memcpy(&page_offset, buffer.data() + offset, sizeof(page_offset));
-        offset += sizeof(page_offset);
-        page_dir[page_id] = page_offset;
-    }
-
-    // load the deleted pages size
-    uint64_t deleted_pages_size{};
-    memcpy(&deleted_pages_size, buffer.data() + offset, sizeof(deleted_pages_size));
-    offset += sizeof(deleted_pages_size);
-
-    // now load the deleted pages offsets
     deleted_pages.clear();
-    for (uint64_t i = 0; i < deleted_pages_size; ++i) {
-        PageOffset page_offset{};
-        memcpy(&page_offset, buffer.data() + offset, sizeof(page_offset));
-        offset += sizeof(page_offset);
-        deleted_pages.push_back(page_offset);
+
+    auto load_page_directories = [this](
+        const uint8_t* source,
+        size_t source_size,
+        size_t& source_offset,
+        uint64_t page_dir_size,
+        bool require_exact_size
+    ) {
+        constexpr size_t PAGE_DIRECTORY_ENTRY_SIZE =
+            sizeof(PageId) + sizeof(uint32_t) + sizeof(PageOffset);
+        if (source_offset > source_size ||
+            page_dir_size > (source_size - source_offset) / PAGE_DIRECTORY_ENTRY_SIZE) {
+            throw runtime_error("Invalid metadata: page directory exceeds metadata size");
+        }
+
+        for (uint64_t i = 0; i < page_dir_size; ++i) {
+            const PageId page_id = read_value<PageId>(source, source_size, source_offset);
+            (void)read_value<uint32_t>(source, source_size, source_offset);
+            const PageOffset page_offset =
+                read_value<PageOffset>(source, source_size, source_offset);
+            page_dir.emplace(page_id, page_offset);
+        }
+
+        const uint64_t deleted_pages_size =
+            read_value<uint64_t>(source, source_size, source_offset);
+        if (source_offset > source_size ||
+            deleted_pages_size >
+                (source_size - source_offset) / sizeof(PageOffset)) {
+            throw runtime_error("Invalid metadata: deleted page list exceeds metadata size");
+        }
+
+        for (uint64_t i = 0; i < deleted_pages_size; ++i) {
+            deleted_pages.push_back(
+                read_value<PageOffset>(source, source_size, source_offset)
+            );
+        }
+
+        if (require_exact_size && source_offset != source_size) {
+            throw runtime_error("Invalid metadata: unexpected trailing data");
+        }
+    };
+
+    const uint64_t metadata_format_or_page_count =
+        read_value<uint64_t>(buffer.data(), buffer.size(), offset);
+    if (metadata_format_or_page_count == METADATA_FORMAT_V2) {
+        const uint64_t metadata_size =
+            read_value<uint64_t>(buffer.data(), buffer.size(), offset);
+        const uint64_t metadata_offset = capacity * PAGE_SIZE;
+        const uint64_t file_size = filesystem::file_size(filename);
+        if (metadata_offset > file_size || metadata_size > file_size - metadata_offset) {
+            throw runtime_error("Invalid metadata: metadata payload exceeds database file");
+        }
+        if (metadata_size > numeric_limits<size_t>::max() ||
+            metadata_size > static_cast<uint64_t>(numeric_limits<streamsize>::max()) ||
+            metadata_offset >
+                static_cast<uint64_t>(numeric_limits<streamoff>::max())) {
+            throw runtime_error("Invalid metadata: metadata payload is too large");
+        }
+
+        vector<uint8_t> metadata(static_cast<size_t>(metadata_size));
+        db_file.clear();
+        db_file.seekg(static_cast<streamoff>(metadata_offset), ios::beg);
+        if (!db_file) {
+            throw runtime_error("Failed to seek to metadata payload for reading");
+        }
+        db_file.read(
+            reinterpret_cast<char*>(metadata.data()),
+            static_cast<streamsize>(metadata.size())
+        );
+        if (!db_file) {
+            throw runtime_error("Failed to read metadata payload");
+        }
+
+        size_t metadata_position{0};
+        const uint64_t page_dir_size =
+            read_value<uint64_t>(metadata.data(), metadata.size(), metadata_position);
+        load_page_directories(
+            metadata.data(),
+            metadata.size(),
+            metadata_position,
+            page_dir_size,
+            true
+        );
+        return;
     }
+
+    load_page_directories(
+        buffer.data(),
+        buffer.size(),
+        offset,
+        metadata_format_or_page_count,
+        false
+    );
 }
 
 void DiskManager::print_metadata() const {
@@ -212,10 +344,19 @@ void DiskManager::read_page_from_file(PageOffset offset, PageData& data) {
 }
 
 void DiskManager::resize_file() {
-    // we just multiply the capacity of the file by 2
-    capacity *= 2;
-    uint64_t new_size = capacity * PAGE_SIZE;
+    if (capacity > numeric_limits<uint64_t>::max() / 2) {
+        throw overflow_error("Database capacity exceeds supported file size");
+    }
+    const uint64_t new_capacity = capacity * 2;
+    if (new_capacity > numeric_limits<uint64_t>::max() / PAGE_SIZE) {
+        throw overflow_error("Database capacity exceeds supported file size");
+    }
+
+    const uint64_t new_size = new_capacity * PAGE_SIZE;
     filesystem::resize_file(filename, new_size);
+    capacity = new_capacity;
+    db_file.clear();
+    save_dm();
 }
 
 uint64_t DiskManager::get_num_pages() const {
