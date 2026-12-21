@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
+#include "constants.h"
+#include "Buffer/LRUReplacer.h"
 #include "Storage/Disk/disk_manager.h"
 
 class BufferPoolManager {
@@ -18,10 +20,10 @@ public:
     void evict_page(PageId page_id);
 
 private:
-    static constexpr std::size_t BUFFER_POOL_SIZE = 100;
-    using FrameId = std::size_t;
+    FrameId acquire_frame();
 
     DiskManager& disk_manager;
+    LRUReplacer replacer;
 
     std::vector<PageData> frames;
     std::unordered_map<PageId, FrameId> pages_table;

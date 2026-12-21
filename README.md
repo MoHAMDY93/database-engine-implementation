@@ -4,6 +4,8 @@ An educational database engine built from the ground up to explore storage, inde
 
 The implementation is currently in C++ under `cpp-version`.
 
+Shared page/frame identifiers and sizing constants are defined in `cpp-version/include/constants.h`.
+
 ## Project Plan
 
 The engine is being built in milestones, starting with the storage foundation and growing toward table access, indexing, and metadata management.
@@ -25,9 +27,9 @@ Fields make up tuples, and tuples are stored in pages. The buffer pool manages p
 
 | Overall progress | Part 1: Storage Layer | Next milestone |
 | --- | --- | --- |
-| **7 of 14 complete** | **7 of 8 complete** | **8. LRU Eviction Policy** |
+| **8 of 14 complete** | **8 of 8 complete** | **9. Column** |
 
-Part 1 is nearly complete. Implementing LRU is its final milestone and completes the storage-layer foundation.
+Part 1 is complete. The storage layer now includes LRU-based buffer-pool eviction.
 
 ## Implementation Roadmap
 
@@ -42,7 +44,7 @@ Part 1 is nearly complete. Implementing LRU is its final milestone and completes
 | 5 | Page | Complete | Store and manage tuples in a fixed-size page. |
 | 6 | Disk Manager | Complete | Persist pages in a database file and manage page locations. |
 | 7 | Buffer Pool Manager | Complete | Cache pages in memory and provide page fetch, creation, and eviction operations. |
-| 8 | LRU Eviction Policy | **Next** | Replace the current placeholder victim selection with a Least Recently Used policy. |
+| 8 | LRU Eviction Policy | Complete | Replace placeholder victim selection with a Least Recently Used policy. |
 
 ### After Part 1 — Tables, Indexing, and Catalog
 
@@ -55,13 +57,14 @@ Part 1 is nearly complete. Implementing LRU is its final milestone and completes
 | 13 | B+ Tree Index | Support ordered key lookup and traversal. |
 | 14 | Catalog | Manage database metadata such as tables, schemas, and indexes. |
 
-## Current C++ Checks
+## Build and Run the C++ Tests
 
-From the repository root, build and run the current disk-manager and buffer-pool checks with a C++17 compiler:
+The root `CMakeLists.txt` defines the `database_engine_tests` executable, which runs the disk manager, LRU replacer, and buffer pool manager checks. Open the repository root in CLion or another CMake-aware IDE, wait for CMake configuration to finish, select `database_engine_tests`, and click **Run**. The executable creates `disk_manager_test.bin` in its working directory.
+
+You can also build and run the same target from a terminal with CMake and CTest:
 
 ```powershell
-g++ -std=c++17 -I cpp-version/include cpp-version/src/Buffer/buffer_pool_manager.cpp cpp-version/src/Storage/Disk/disk_manager.cpp cpp-version/src/Storage/Page/page.cpp cpp-version/src/Storage/Page/field.cpp cpp-version/src/Storage/Page/tuple.cpp -o db_engine.exe
-.\db_engine.exe
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
 ```
-
-The checks cover disk metadata persistence, fetching and reusing cached pages, creating and reopening pages, and explicit page eviction. They create `disk_manager_test.bin` in the current working directory. Automatic full-pool replacement is still a placeholder; implementing LRU is the next milestone.

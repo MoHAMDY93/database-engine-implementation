@@ -171,23 +171,3 @@ void Field::deserialize_field(uint8_t* buffer) {
 int Field::get_serialized_size() const {
     return sizeof(field_type) + sizeof(is_null) + sizeof(size) + size;
 }
-
-// int main() {
-//     // test
-//     {       
-//         cout << "Before serialization:\n";
-//         FieldType type = FieldType::TYPE_STRING;
-//         const char* name = "mohamed";
-//         Field f(type, name);
-//         f.print_field();
-//         cout << "\n----------------------\n";
-//         // serialization
-//         char* buffer = new char[100];
-//         f.serialize_field(buffer);
-//         // deserialization
-//         cout << "after sreialzation:\n";
-//         Field new_f = Field(FieldType::TYPE_INT);
-//         new_f.deserialize_field(buffer);
-//         new_f.print_field();
-//     }
-// }
