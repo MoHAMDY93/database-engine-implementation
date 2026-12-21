@@ -75,22 +75,3 @@ void Tuple::deserialize_tuple(uint8_t* buffer) {
         fields.push_back(f);
     } 
 }
-
-
-// int main() {
-//     vector<Field> fields{Field(FieldType::TYPE_INT, 10), Field(FieldType::TYPE_DOUBLE, 12.6)};
-//     Tuple tuple(fields);
-//     int sz = 0;
-//     for (auto& f : fields) sz += f.get_serialized_size();
-//     assert(sz == tuple.get_tuble_size());
-//     cout << "t-size: " << tuple.get_tuble_size() << endl;   
-//     tuple.mark_as_deleted(); 
-//     tuple.print_tuple();
-
-//     cout << "Testing serialization:\n";
-//     array<uint8_t, 100> buffer;
-//     tuple.serialize_tuple(buffer.data());
-//     Tuple dummy({});
-//     dummy.deserialize_tuple(buffer.data());
-//     dummy.print_tuple();
-// }

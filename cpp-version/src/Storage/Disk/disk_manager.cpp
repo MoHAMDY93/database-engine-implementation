@@ -1,4 +1,5 @@
 #include "Storage/Disk/disk_manager.h"
+#include "Storage/Page/page.h"
 #include <algorithm>
 #include <filesystem>
 #include <limits>
@@ -309,64 +310,3 @@ void DiskManager::delete_page(PageId page_id) {
 
     cout << "The page is deleted successfully\n";
 }
-
-// int main() {
-//     const string filename = "disk_manager_test.bin";
-
-//     const uint32_t first_page_id = 42;
-//     const uint32_t second_page_id = 9001;
-
-//     PageData first_page_data{};
-//     PageData second_page_data{};
-
-//     // Prepare test data
-//     for (size_t i = 0; i < PAGE_SIZE; ++i) {
-//         first_page_data[i] = static_cast<uint8_t>(i % 251);
-//         second_page_data[i] = static_cast<uint8_t>((i * 3 + 17) % 251);
-//     }
-
-//     // Phase 1: Create, write, and destroy the DiskManager
-//     {
-//         DiskManager dm(filename);
-
-//         dm.write_page(first_page_id, first_page_data);
-//         dm.write_page(second_page_id, second_page_data);
-//         dm.print_metadata();
-
-//         // Make sure the metadata is persisted before destruction
-//         dm.save_dm();
-//     }
-
-    // // Phase 2: Reopen the same file (deserialization)
-    // {
-    //     DiskManager dm(filename);
-    //     dm.print_metadata();
-
-    //     PageData first_page_read{};
-    //     PageData second_page_read{};
-
-    //     dm.read_page(first_page_id, first_page_read);
-    //     dm.read_page(second_page_id, second_page_read);
-
-    //     if (first_page_read != first_page_data ||
-    //         second_page_read != second_page_data) {
-    //         throw runtime_error("Deserialization test failed!");
-    //     }
-
-    //     cout << "Deserialization test passed!\n";
-    // }
-
-//     // Pahse 3: Delete a page
-//     {
-//         DiskManager dm(filename);
-//         dm.delete_page(first_page_id);
-//         dm.save_dm();
-//     }
-//     {
-//         DiskManager dm(filename);
-//         dm.load_dm();
-//         dm.print_metadata();
-//     }
-
-//     return 0;
-// }

@@ -1,13 +1,8 @@
 #pragma once
 
+#include "constants.h"
 #include "tuple.h"
-#include <array>
 #include <cstdint>
-
-constexpr size_t PAGE_SIZE = 4096;
-using PageId = std::uint32_t;
-using PageOffset = std::uint64_t;
-using PageData = std::array<std::uint8_t, PAGE_SIZE>;
 
 // contains the metadata about the page 
 struct PageHeader {
