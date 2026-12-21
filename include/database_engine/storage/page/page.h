@@ -1,7 +1,7 @@
 #pragma once
 
-#include "constants.h"
-#include "tuple.h"
+#include "database_engine/constants.h"
+#include "database_engine/storage/page/tuple.h"
 #include <cstdint>
 
 // contains the metadata about the page 

@@ -1,4 +1,4 @@
-#include "Buffer/LRUReplacer.h"
+#include "database_engine/buffer/lru_replacer.h"
 #include <iterator>
 
 void LRUReplacer::Insert(FrameId frame_id) {

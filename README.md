@@ -2,9 +2,15 @@
 
 An educational database engine built from the ground up to explore storage, indexing, and database architecture. The project is based on concepts from *Learning Database Internals*, with mentorship from Prof. Amr El-7elw and implementation guidance from Nader Elfeel's tutorial.
 
-The implementation is currently in C++ under `cpp-version`.
+The implementation is currently in C++.
 
-Shared page/frame identifiers and sizing constants are defined in `cpp-version/include/constants.h`.
+Shared page/frame identifiers and sizing constants are defined in `include/database_engine/constants.h`.
+
+## Project Structure
+
+- `include/database_engine/` contains the public C++ headers, grouped by component.
+- `src/` contains the matching implementations, using the same component layout.
+- `tests/test_main.cpp` contains the executable checks for storage and buffer-pool behavior.
 
 ## Project Plan
 
